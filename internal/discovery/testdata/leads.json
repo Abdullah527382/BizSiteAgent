@@ -1,0 +1,64 @@
+[
+  {
+    "Name": "Rooty Hill Family Plumbing",
+    "URL": "https://rootyhillplumbing.example",
+    "Location": "Rooty Hill",
+    "Category": "tradie",
+    "ContactPage": "https://rootyhillplumbing.example/contact",
+    "Phone": "02 0000 0001",
+    "HTML": "<html><meta name=\"generator\" content=\"WordPress\"><div class=\"elementor-widget\">wp-content/plugins/elementor</div></html>",
+    "Available": true
+  },
+  {
+    "Name": "Blacktown Corner Cafe",
+    "URL": "https://blacktowncornercafe.wixsite.com/home",
+    "Location": "Blacktown",
+    "Category": "cafe",
+    "ContactPage": "https://blacktowncornercafe.wixsite.com/home/contact",
+    "HTML": "<html><script src=\"https://static.wixstatic.com/site.js\"></script><div class=\"wixsite\"></div></html>",
+    "Available": true
+  },
+  {
+    "Name": "Parramatta Halal Kitchen",
+    "URL": "https://parramattahalalkitchen.example",
+    "Location": "Parramatta",
+    "Category": "halal restaurant",
+    "ContactPage": "https://parramattahalalkitchen.example/contact",
+    "Phone": "02 0000 0003",
+    "HTML": "<html><a href=\"https://www.reservation-widget.example/book\">Book a table</a><script src=\"https://userway.org/widget.js\"></script></html>",
+    "Available": true
+  },
+  {
+    "Name": "Mount Druitt Barber Studio",
+    "URL": "https://mountdruittbarber.base44.com",
+    "Location": "Mount Druitt",
+    "Category": "barber",
+    "ContactPage": "https://mountdruittbarber.base44.com/contact",
+    "HTML": "<html><meta name=\"generator\" content=\"Base44\"><script src=\"https://base44.com/app.js\"></script></html>",
+    "Available": true
+  },
+  {
+    "Name": "Auburn Community Cleaning",
+    "URL": "http://auburncleaning.example",
+    "Location": "Auburn",
+    "Category": "cleaning",
+    "HTML": "<html><script src=\"https://cdn.dudamobile.com/site.js\"></script><div data-duda-site=\"true\"></div></html>",
+    "Available": false
+  },
+  {
+    "Name": "Lakemba Community Centre",
+    "URL": "https://lakembacommunity.example",
+    "Location": "Lakemba",
+    "Category": "Islamic organisation",
+    "HTML": "<html><script src=\"https://cdn.calendly.com/widget.js\"></script><script src=\"https://accessibe.com/widget.js\"></script></html>",
+    "Available": true
+  },
+  {
+    "Name": "Western Sydney Catering",
+    "URL": "https://westernsydneycatering.example",
+    "Location": "Greater Western Sydney",
+    "Category": "restaurant",
+    "HTML": "<html><meta name=\"generator\" content=\"Duda\"><script src=\"https://oraclecloud.com/hosting.js\"></script></html>",
+    "Available": true
+  }
+]
