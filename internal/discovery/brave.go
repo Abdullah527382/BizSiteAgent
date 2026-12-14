@@ -30,7 +30,7 @@ type BraveBudget interface {
 }
 
 // BraveConfig configures live Brave web search. Zero limits default to 20.
-// MaxRequests limits the lifetime of a provider, across Discover and Search calls.
+// MaxRequests and MaxCandidates limit the lifetime of a provider, across calls.
 // HTTPClient is optional; redirects are disabled on a copy of the supplied client.
 // A custom RoundTripper must not perform retries or redirects internally.
 type BraveConfig struct {
@@ -54,7 +54,9 @@ type BraveProvider struct {
 	budget        BraveBudget
 	client        http.Client
 	runLock       chan struct{}
+	operationLock chan struct{}
 	requests      int
+	seen          map[string]bool
 }
 
 // NewBraveProvider constructs a live provider; it never falls back to fixtures.
@@ -103,6 +105,7 @@ func NewBraveProvider(config BraveConfig) (*BraveProvider, error) {
 		key: config.APIKey, country: country, queries: append([]string(nil), config.Queries...),
 		locations: append([]string(nil), config.Locations...), maxCandidates: config.MaxCandidates,
 		maxRequests: config.MaxRequests, budget: config.Budget, client: client, runLock: make(chan struct{}, 1),
+		operationLock: make(chan struct{}, 1), seen: make(map[string]bool),
 	}, nil
 }
 
@@ -121,8 +124,12 @@ func braveNilBudget(budget BraveBudget) bool {
 
 // Discover searches the Cartesian product of configured queries and locations.
 // An empty location list searches each query without a location. Reaching the
-// provider request limit between searches returns the candidates found so far.
+// provider request or candidate limit between searches returns candidates found so far.
 func (p *BraveProvider) Discover(ctx context.Context) ([]Candidate, error) {
+	if err := p.lockOperation(ctx); err != nil {
+		return nil, err
+	}
+	defer func() { <-p.operationLock }()
 	return p.discover(ctx, p.locations)
 }
 
@@ -141,26 +148,33 @@ func (p *BraveProvider) discover(ctx context.Context, locations []string) ([]Can
 			return nil, errors.New("brave: query must not be empty")
 		}
 	}
-	run := braveRun{provider: p, seen: make(map[string]bool)}
+	run := braveRun{provider: p, seen: make(map[string]bool), remaining: p.maxCandidates - len(p.seen)}
+	if run.remaining == 0 {
+		return nil, nil
+	}
 	for _, query := range p.queries {
 		for _, location := range locations {
 			if err := run.search(ctx, query, location); err != nil {
 				if errors.Is(err, errBraveRequestLimit) {
-					return run.candidates, nil
+					return run.finish(), nil
 				}
 				return nil, err
 			}
-			if len(run.candidates) >= p.maxCandidates {
-				return run.candidates, nil
+			if len(run.candidates) >= run.remaining {
+				return run.finish(), nil
 			}
 		}
 	}
-	return run.candidates, nil
+	return run.finish(), nil
 }
 
 // Search runs one query and optional location against the provider's shared request limit.
 // An empty query uses configured queries and locations, unless a location overrides them.
 func (p *BraveProvider) Search(ctx context.Context, query, location string) ([]Candidate, error) {
+	if err := p.lockOperation(ctx); err != nil {
+		return nil, err
+	}
+	defer func() { <-p.operationLock }()
 	if strings.TrimSpace(query) == "" {
 		locations := p.locations
 		if strings.TrimSpace(location) != "" {
@@ -168,17 +182,41 @@ func (p *BraveProvider) Search(ctx context.Context, query, location string) ([]C
 		}
 		return p.discover(ctx, locations)
 	}
-	run := braveRun{provider: p, seen: make(map[string]bool)}
+	run := braveRun{provider: p, seen: make(map[string]bool), remaining: p.maxCandidates - len(p.seen)}
+	if run.remaining == 0 {
+		return nil, nil
+	}
 	if err := run.search(ctx, query, location); err != nil {
 		return nil, err
 	}
-	return run.candidates, nil
+	return run.finish(), nil
+}
+
+func (p *BraveProvider) lockOperation(ctx context.Context) error {
+	select {
+	case p.operationLock <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-p.operationLock
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 type braveRun struct {
 	provider   *BraveProvider
 	seen       map[string]bool
 	candidates []Candidate
+	remaining  int
+}
+
+func (r *braveRun) finish() []Candidate {
+	for host := range r.seen {
+		r.provider.seen[host] = true
+	}
+	return r.candidates
 }
 
 func (r *braveRun) search(ctx context.Context, query, location string) error {
@@ -273,12 +311,12 @@ func (r *braveRun) search(ctx context.Context, query, location string) error {
 			}
 			host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 			host = strings.TrimPrefix(host, "www.")
-			if braveExcluded(host) || r.seen[host] {
+			if braveExcluded(host) || r.seen[host] || p.seen[host] {
 				continue
 			}
 			r.seen[host] = true
 			r.candidates = append(r.candidates, Candidate{URL: result.URL})
-			if len(r.candidates) >= p.maxCandidates {
+			if len(r.candidates) >= r.remaining {
 				break
 			}
 		}

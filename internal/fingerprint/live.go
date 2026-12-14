@@ -114,6 +114,7 @@ func (i *LiveInspector) Inspect(ctx context.Context, candidate discovery.Candida
 		if candidate.ContactPage == "" && contact != "" {
 			candidate.ContactPage = contact
 		}
+		enrichStructuredBusiness(&candidate, string(page.body), u)
 		technologies = append(technologies, i.inspectDNS(ctx, u, now)...)
 		if err := ctx.Err(); err != nil {
 			return candidate, nil, err

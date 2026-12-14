@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -362,6 +363,103 @@ func TestBraveProviderLifetimeLimitConcurrent(t *testing.T) {
 	}
 	if succeeded != 1 || budget.used != 2 {
 		t.Fatalf("successful searches %d, budget %d", succeeded, budget.used)
+	}
+}
+
+func TestBraveCandidatesLimitedAcrossCalls(t *testing.T) {
+	var calls int
+	p, budget := testBraveProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			fmt.Fprint(w, `{"web":{"results":[{"url":"https://www.one.example/a"}]}}`)
+		} else {
+			fmt.Fprint(w, `{"web":{"results":[{"url":"https://one.example/b"},{"url":"https://two.example/"},{"url":"https://three.example/"}]}}`)
+		}
+	}, BraveConfig{Queries: []string{"test"}, MaxCandidates: 2})
+	first, err := p.Discover(context.Background())
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first: %v, %v", first, err)
+	}
+	second, err := p.Search(context.Background(), "another", "")
+	if err != nil || len(second) != 1 || second[0].URL != "https://two.example/" {
+		t.Fatalf("second: %v, %v", second, err)
+	}
+	third, err := p.Search(context.Background(), "more", "")
+	if err != nil || len(third) != 0 || calls != 2 || budget.used != 2 {
+		t.Fatalf("third: %v, %v, calls %d, budget %d", third, err, calls, budget.used)
+	}
+}
+
+func TestBraveCandidateLimitConcurrent(t *testing.T) {
+	var calls atomic.Int32
+	p, _ := testBraveProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		fmt.Fprintf(w, `{"web":{"results":[{"url":"https://site%d.example/"}]}}`, n)
+	}, BraveConfig{MaxCandidates: 2})
+	var wg sync.WaitGroup
+	counts := make(chan int, 8)
+	for i := 0; i < cap(counts); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, err := p.Search(context.Background(), "business", "")
+			if err != nil {
+				t.Error(err)
+			}
+			counts <- len(got)
+		}()
+	}
+	wg.Wait()
+	close(counts)
+	total := 0
+	for count := range counts {
+		total += count
+	}
+	if total != 2 || calls.Load() != 2 {
+		t.Fatalf("returned %d candidates in %d calls", total, calls.Load())
+	}
+}
+
+func TestBraveCandidateLimitWaitRespectsCancellation(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	p, _ := testBraveProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+		fmt.Fprint(w, `{"web":{"results":[{"url":"https://one.example/"}]}}`)
+	}, BraveConfig{MaxCandidates: 1})
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.Search(context.Background(), "first", "")
+		done <- err
+	}()
+	<-started
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := p.Search(ctx, "second", "")
+	close(release)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("waiting search: %v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBraveFailedDiscoveryDoesNotConsumeCandidateLimit(t *testing.T) {
+	p, budget := testBraveProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("q") == "failure" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, `{"web":{"results":[{"url":"https://one.example/"}]}}`)
+	}, BraveConfig{Queries: []string{"success", "failure"}, MaxCandidates: 2})
+	if got, err := p.Discover(context.Background()); err == nil || len(got) != 0 {
+		t.Fatalf("failed discovery: %v, %v", got, err)
+	}
+	got, err := p.Search(context.Background(), "success", "")
+	if err != nil || len(got) != 1 || budget.used != 5 {
+		t.Fatalf("following search: %v, %v, budget %d", got, err, budget.used)
 	}
 }
 

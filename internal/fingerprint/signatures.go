@@ -95,7 +95,7 @@ func inspectHTML(body string, headers http.Header, page *url.URL, now time.Time)
 		case domainIs(host, "userway.org"), domainIs(host, "accessibe.com"), domainIs(host, "equalweb.com"):
 			add("Accessibility widget", "widget", "embedded accessibility provider asset")
 		}
-	})
+	}, nil)
 	return out, contact
 }
 
@@ -135,7 +135,7 @@ func (i *LiveInspector) inspectDNS(ctx context.Context, page *url.URL, now time.
 }
 
 // scanTags extracts start tags and attributes, ignoring comments and raw-text bodies.
-func scanTags(s string, visit func(string, map[string]string)) {
+func scanTags(s string, visit func(string, map[string]string), script func(map[string]string, string)) {
 	lowerBytes := []byte(s)
 	for j, c := range lowerBytes {
 		if c >= 'A' && c <= 'Z' {
@@ -218,10 +218,13 @@ func scanTags(s string, visit func(string, map[string]string)) {
 		if j >= len(s) {
 			return
 		}
-		visit(tag, attrs)
+		if visit != nil {
+			visit(tag, attrs)
+		}
 		pos = j + 1
 		if tag == "script" || tag == "style" || tag == "textarea" || tag == "title" || tag == "template" || tag == "iframe" || tag == "xmp" || tag == "noembed" || tag == "noframes" {
 			closing := "</" + tag
+			contentStart := pos
 			for {
 				end := strings.Index(lower[pos:], closing)
 				if end < 0 {
@@ -233,6 +236,9 @@ func scanTags(s string, visit func(string, map[string]string)) {
 					break
 				}
 				pos = next
+			}
+			if tag == "script" && script != nil {
+				script(attrs, s[contentStart:pos])
 			}
 		}
 	}
