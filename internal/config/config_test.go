@@ -7,6 +7,10 @@ func TestLoadEnvironmentOverrides(t *testing.T) {
 	t.Setenv("BIZDEPLOY_LIMIT", "3")
 	t.Setenv("BIZDEPLOY_LOCATIONS", "Blacktown, Parramatta")
 	t.Setenv("BIZDEPLOY_QUERIES", "cafe, tradie")
+	t.Setenv("BIZDEPLOY_MAX_TOOL_CALLS", "4")
+	t.Setenv("BIZDEPLOY_MAX_REQUESTS", "3")
+	t.Setenv("BIZDEPLOY_MAX_TOKENS", "512")
+	t.Setenv("BIZDEPLOY_AGENT_TIMEOUT_SECONDS", "45")
 
 	cfg, err := Load()
 	if err != nil {
@@ -20,6 +24,9 @@ func TestLoadEnvironmentOverrides(t *testing.T) {
 	}
 	if len(cfg.Queries) != 2 || cfg.Queries[1] != "tradie" {
 		t.Fatalf("unexpected queries: %#v", cfg.Queries)
+	}
+	if cfg.MaxToolCalls != 4 || cfg.MaxRequests != 3 || cfg.MaxTokens != 512 || cfg.TimeoutSec != 45 {
+		t.Fatalf("unexpected agent limits: %+v", cfg)
 	}
 }
 
