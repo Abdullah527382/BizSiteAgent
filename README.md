@@ -6,7 +6,7 @@ The fixture businesses and `.example` websites are fictional. The default run ma
 
 ## Requirements
 
-- Go 1.24 or newer
+- Go 1.26 or newer
 
 ## Run locally
 
