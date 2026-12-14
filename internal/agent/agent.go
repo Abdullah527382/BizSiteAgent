@@ -12,6 +12,7 @@ import (
 	"github.com/Abdullah527382/BizSiteAgent/internal/notification"
 	"github.com/Abdullah527382/BizSiteAgent/internal/scoring"
 	"github.com/Abdullah527382/BizSiteAgent/internal/storage"
+	"github.com/Abdullah527382/BizSiteAgent/internal/tools"
 )
 
 type Runner struct {
@@ -21,6 +22,9 @@ type Runner struct {
 	Reporters   []notification.Reporter
 	Limit       int
 	Clock       func() time.Time
+	// Inspector enables ephemeral live mode: candidates are inspected, reported
+	// and never written to the store, including delivery tracking.
+	Inspector tools.LiveInspector
 }
 
 func (r Runner) Run(ctx context.Context) error {
@@ -31,6 +35,9 @@ func (r Runner) Run(ctx context.Context) error {
 	now := time.Now
 	if r.Clock != nil {
 		now = r.Clock
+	}
+	if r.Inspector != nil {
+		return r.runLive(ctx, candidates, now)
 	}
 	leads := make([]model.Lead, 0, len(candidates))
 	for _, candidate := range candidates {
@@ -63,4 +70,25 @@ func (r Runner) Run(ctx context.Context) error {
 		}
 	}
 	return r.Store.MarkDelivered(ctx, ranked)
+}
+
+func (r Runner) runLive(ctx context.Context, candidates []discovery.Candidate, now func() time.Time) error {
+	inspected, err := tools.InspectLive(ctx, r.Inspector, candidates, tools.LiveOptions{Limit: r.Limit})
+	if err != nil {
+		return fmt.Errorf("inspect candidates: %w", err)
+	}
+	leads := make([]model.Lead, 0, len(inspected))
+	for _, item := range inspected {
+		score, reasons := scoring.Score(item.Candidate, item.Technologies)
+		lead := enrichment.FromCandidate(item.Candidate, item.Technologies, now())
+		lead.Score, lead.ScoreExplanation = score, reasons
+		leads = append(leads, lead)
+	}
+	ranked := scoring.Rank(leads, len(leads))
+	for _, reporter := range r.Reporters {
+		if err := reporter.Report(ranked); err != nil {
+			return fmt.Errorf("report leads: %w", err)
+		}
+	}
+	return nil
 }

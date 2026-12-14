@@ -63,3 +63,41 @@ func TestRunnerDoesNotRedeliverLeads(t *testing.T) {
 		t.Fatalf("expected one new lead then an empty report, got %+v", reporter.reports)
 	}
 }
+
+type countInspector struct{ calls int }
+
+func (c *countInspector) Inspect(_ context.Context, cand discovery.Candidate) (discovery.Candidate, []model.Technology, error) {
+	c.calls++
+	return cand, []model.Technology{{Name: "WordPress", Confidence: "high", Evidence: "live"}}, nil
+}
+
+func TestRunnerLiveModeReportsInspectedWithoutPersisting(t *testing.T) {
+	store, err := storage.Open(t.TempDir() + "/leads.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	reporter := &captureReporter{}
+	insp := &countInspector{}
+	runner := Runner{
+		Discovery: fixedProvider{candidates: []discovery.Candidate{
+			{Name: "A", URL: "https://a.example"}, {Name: "A2", URL: "https://www.a.example/x"},
+			{Name: "Local", URL: "http://localhost"},
+		}},
+		Store: store, Reporters: []notification.Reporter{reporter}, Limit: 5, Inspector: insp,
+	}
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if insp.calls != 1 || len(reporter.reports[0]) != 1 {
+		t.Fatalf("calls=%d reports=%+v", insp.calls, reporter.reports)
+	}
+	if leads, _ := store.SearchLeads(context.Background(), "", "", time.Time{}, 10); len(leads) != 0 {
+		t.Fatalf("live leads persisted: %+v", leads)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := runner.Run(ctx); err == nil {
+		t.Fatal("expected cancellation error")
+	}
+}

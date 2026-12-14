@@ -10,6 +10,7 @@ import (
 	"github.com/Abdullah527382/BizSiteAgent/internal/discovery"
 	"github.com/Abdullah527382/BizSiteAgent/internal/fingerprint"
 	"github.com/Abdullah527382/BizSiteAgent/internal/llm"
+	"github.com/Abdullah527382/BizSiteAgent/internal/model"
 	"github.com/Abdullah527382/BizSiteAgent/internal/storage"
 	"github.com/Abdullah527382/BizSiteAgent/internal/tools"
 )
@@ -146,5 +147,47 @@ func TestTrimHistoryKeepsToolCallsWithTheirResults(t *testing.T) {
 	complete := trimHistory(messages[:4], 100)
 	if len(complete) != 4 || complete[2].Role != "assistant" || complete[3].Role != "tool" {
 		t.Fatalf("trimmed history split a complete tool-call unit: %+v", complete)
+	}
+}
+
+type liveStub struct{}
+
+func (liveStub) Inspect(_ context.Context, c discovery.Candidate) (discovery.Candidate, []model.Technology, error) {
+	return c, []model.Technology{{Name: "Wix", Confidence: "high", Evidence: "live"}}, nil
+}
+
+func TestExecutorLiveModeKeepsNoHistory(t *testing.T) {
+	store, err := storage.Open(t.TempDir() + "/agent.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	fixtures, err := discovery.NewFixtureProvider()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendHistory(context.Background(), "live", "user", "old stored message"); err != nil {
+		t.Fatal(err)
+	}
+	provider := &llm.MockProvider{Responses: []llm.Completion{
+		{ToolCalls: []llm.ToolCall{{ID: "c1", Name: "discover_businesses", Arguments: json.RawMessage(`{"limit":5}`)}}},
+		{Content: "Found https://secret-live.example", TokensUsed: 1},
+	}}
+	registry := tools.NewRegistry(fixtures, fingerprint.HTMLDetector{}, store).WithLiveInspector(liveStub{})
+	executor := Executor{Provider: provider, Tools: registry, Store: store, Timeout: time.Second}
+	answer, err := executor.Run(context.Background(), "live", "find https://prior-result.example")
+	if err != nil || !strings.Contains(answer, "secret-live") {
+		t.Fatalf("caller should still receive the answer: %q %v", answer, err)
+	}
+	first := provider.Requests[0]
+	if len(first.Messages) != 2 || !strings.Contains(first.Messages[0].Content, "live mode") {
+		t.Fatalf("live request should hold only the live system prompt and prompt: %+v", first.Messages)
+	}
+	history, err := store.History(context.Background(), "live", 10)
+	if err != nil || len(history) != 1 {
+		t.Fatalf("live run changed stored history: %+v %v", history, err)
+	}
+	if leads, _ := store.SearchLeads(context.Background(), "", "", time.Time{}, 10); len(leads) != 0 {
+		t.Fatalf("live leads persisted: %+v", leads)
 	}
 }

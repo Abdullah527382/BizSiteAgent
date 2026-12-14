@@ -36,6 +36,9 @@ func (Console) Report(leads []model.Lead) error {
 		fmt.Printf("%d. %q — %q (%q), score %d\n", i+1, lead.Name, lead.URL, lead.Location, lead.Score)
 		for _, tech := range lead.Technologies {
 			fmt.Printf("   %q [%s]: %q\n", tech.Name, tech.Confidence, tech.Evidence)
+			if tech.SourceURL != "" {
+				fmt.Printf("      source: %q, observed: %s\n", tech.SourceURL, tech.ObservedAt.UTC().Format("2006-01-02T15:04:05Z07:00"))
+			}
 		}
 	}
 	return nil
