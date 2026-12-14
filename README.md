@@ -1,6 +1,6 @@
 # BizDeploy
 
-BizDeploy is an offline-first Go proof of concept that discovers synthetic Western Sydney business leads from local fixtures, records public technology clues, ranks migration opportunities, and writes a console summary plus a CSV for manual owner review.
+BizDeploy is an offline-first Go application and conversational agent. It discovers synthetic Western Sydney business leads from local fixtures, records public technology clues, ranks leads deterministically, and can answer natural-language requests by selecting registered tools.
 
 The fixture businesses and `.example` websites are fictional. The default run makes no DNS or HTTP requests and needs no API key, paid service, or cloud account. It never contacts prospective customers.
 
@@ -29,10 +29,56 @@ The command stores seen hostnames in `bizdeploy.db` and writes the ranked report
 
 The environment variables and defaults are listed in [`.env.example`](.env.example). `BIZDEPLOY_LIMIT` must be between 1 and 100. Comma-separated `BIZDEPLOY_LOCATIONS` and `BIZDEPLOY_QUERIES` are available for the fixture provider and planned search providers.
 
+## Use the agent
+
+Without an API key the CLI uses an offline demonstration provider. It supports fixture discovery and SQLite lead retrieval:
+
+```sh
+go run ./cmd/bizdeploy agent "Find five Wix businesses in Western Sydney"
+go run ./cmd/bizdeploy agent "Show me all leads discovered this week"
+go run ./cmd/bizdeploy chat
+```
+
+In chat, enter follow-up requests in the same process; type `exit` to stop. Set `BIZDEPLOY_SESSION_ID` to resume the same persisted conversation later. The mock provider is intentionally small and deterministic; use scripted mock responses in tests for multi-step scenarios.
+
+To enable OpenAI, provide a key through the environment and optionally choose a model. No credentials are committed or needed for tests:
+
+```sh
+export BIZDEPLOY_OPENAI_API_KEY="..."
+export BIZDEPLOY_OPENAI_MODEL="gpt-4o-mini"
+go run ./cmd/bizdeploy agent "Find five Wix businesses in Western Sydney"
+```
+
+Requests have configurable tool-call, request, token, prompt-size, and timeout bounds. Defaults and allowed ranges are in [`.env.example`](.env.example).
+
+## MCP server
+
+Run the local stdio server with:
+
+```sh
+go run ./cmd/bizdeploy mcp
+```
+
+Add it to a compatible MCP client's server configuration, for example:
+
+```json
+{
+  "mcpServers": {
+    "bizdeploy": {
+      "command": "go",
+      "args": ["run", "./cmd/bizdeploy", "mcp"],
+      "env": {"BIZDEPLOY_DB_PATH": "/path/to/bizdeploy.db"}
+    }
+  }
+}
+```
+
+The server exposes `discover_businesses`, `fingerprint_website`, `enrich_business`, `score_leads`, `search_lead_database`, `get_recent_leads`, `analyse_migration`, and `generate_report`. These tools only use local fixtures and SQLite; they do not fetch candidate URLs or contact businesses.
+
 ## Validate
 
 ```sh
-gofmt -w .
+test -z "$(gofmt -l .)"
 go vet ./...
 go test ./...
 go build ./...
@@ -49,8 +95,11 @@ go build ./...
 - `internal/notification`: console and CSV reporters; owner-only email and WhatsApp interfaces are future extension points.
 - `internal/agent`: coordinates discovery, fingerprinting, scoring, persistence, and reports.
 - `internal/config`: environment configuration.
+- `internal/llm`: provider interface, scripted/offline mock, and optional OpenAI SDK provider.
+- `internal/tools`: validated JSON-schema tool registry shared by the agent and MCP server.
+- `internal/mcpserver`: separate MCP stdio transport for the registered tools.
 
-See [the architecture and roadmap](docs/architecture.md) for security boundaries and planned Brave Search, hardened live fetching, optional structured LLM analysis, owner notifications, Sydney scheduling, and infrastructure work. No live integrations are stubbed as if production-ready.
+See [the agent architecture and learning guide](docs/architecture.md) for the execution loop, tool calling, SQLite memory, MCP integration, and security boundaries.
 
 ## Learning and contribution notes
 

@@ -66,6 +66,41 @@ func (p *FixtureProvider) Discover(ctx context.Context) ([]Candidate, error) {
 	return out, nil
 }
 
+func (p *FixtureProvider) Search(ctx context.Context, query, location string) ([]Candidate, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var out []Candidate
+	for _, candidate := range p.candidates {
+		if location != "" && !strings.Contains(strings.ToLower(candidate.Location), strings.ToLower(strings.TrimSpace(location))) {
+			continue
+		}
+		if query != "" {
+			searchable := strings.ToLower(candidate.Name + " " + candidate.URL + " " + candidate.Category + " " + candidate.HTML)
+			matched := false
+			for _, word := range strings.Fields(strings.ToLower(query)) {
+				word = strings.Trim(word, " ,.;:!?\"'")
+				if len(word) > 2 && !searchStopWords[word] && strings.Contains(searchable, word) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		out = append(out, candidate)
+	}
+	return out, nil
+}
+
+var searchStopWords = map[string]bool{
+	"find": true, "five": true, "show": true, "all": true, "business": true, "businesses": true,
+	"discover": true, "discovered": true, "search": true, "please": true, "the": true, "for": true,
+	"in": true, "on": true, "with": true, "website": true, "websites": true, "this": true,
+	"week": true, "leads": true, "lead": true, "western": true, "sydney": true,
+}
+
 func matches(candidate Candidate, locations, queries []string) bool {
 	if len(locations) > 0 {
 		locationMatch := false

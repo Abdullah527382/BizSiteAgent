@@ -13,6 +13,12 @@ type Config struct {
 	Limit        int
 	Locations    []string
 	Queries      []string
+	OpenAIKey    string
+	OpenAIModel  string
+	MaxToolCalls int
+	MaxRequests  int
+	MaxTokens    int
+	TimeoutSec   int
 }
 
 func Load() (Config, error) {
@@ -20,6 +26,12 @@ func Load() (Config, error) {
 		DatabasePath: envOr("BIZDEPLOY_DB_PATH", "bizdeploy.db"),
 		CSVPath:      envOr("BIZDEPLOY_CSV_PATH", "reports/leads.csv"),
 		Limit:        5,
+		OpenAIKey:    strings.TrimSpace(os.Getenv("BIZDEPLOY_OPENAI_API_KEY")),
+		OpenAIModel:  envOr("BIZDEPLOY_OPENAI_MODEL", "gpt-4o-mini"),
+		MaxToolCalls: 8,
+		MaxRequests:  6,
+		MaxTokens:    2048,
+		TimeoutSec:   30,
 		Locations: []string{
 			"Rooty Hill", "Mount Druitt", "Blacktown", "Parramatta",
 			"Auburn", "Lakemba", "Greater Western Sydney",
@@ -41,6 +53,26 @@ func Load() (Config, error) {
 	}
 	if value := strings.TrimSpace(os.Getenv("BIZDEPLOY_QUERIES")); value != "" {
 		cfg.Queries = splitList(value)
+	}
+	for _, setting := range []struct {
+		key     string
+		target  *int
+		minimum int
+		maximum int
+	}{
+		{"BIZDEPLOY_MAX_TOOL_CALLS", &cfg.MaxToolCalls, 1, 32},
+		{"BIZDEPLOY_MAX_REQUESTS", &cfg.MaxRequests, 1, 16},
+		{"BIZDEPLOY_MAX_TOKENS", &cfg.MaxTokens, 1, 8192},
+		{"BIZDEPLOY_AGENT_TIMEOUT_SECONDS", &cfg.TimeoutSec, 1, 300},
+	} {
+		if value := strings.TrimSpace(os.Getenv(setting.key)); value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < setting.minimum || parsed > setting.maximum {
+				return Config{}, fmt.Errorf("%s must be an integer from %d to %d",
+					setting.key, setting.minimum, setting.maximum)
+			}
+			*setting.target = parsed
+		}
 	}
 	return cfg, nil
 }
