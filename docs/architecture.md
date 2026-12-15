@@ -11,7 +11,7 @@ flowchart LR
     CLI["agent / chat CLI"] --> Executor["Bounded agent executor"]
     Executor --> Provider["ChatProvider"]
     Provider -->|tool calls| Registry["Validated tool registry"]
-    Registry --> Discovery["Fixture discovery"]
+    Registry --> Discovery["Fixture or Brave discovery"]
     Registry --> Pipeline["Fingerprint / score / enrich"]
     Registry --> SQLite["SQLite leads + conversation history"]
     Registry -->|tool result| Provider
@@ -29,8 +29,8 @@ flowchart LR
 
 | Tool | Purpose |
 | --- | --- |
-| `discover_businesses` | Search local synthetic fixtures, fingerprint, score, and persist deduplicated leads |
-| `fingerprint_website` | Retrieve stored technology clues for a discovered site; never fetches a URL |
+| `discover_businesses` | Search fixtures or Brave, fingerprint and score results; live results are ephemeral |
+| `fingerprint_website` | Retrieve stored fixture clues or inspect a public website in live mode |
 | `enrich_business` | Retrieve the stored lead record |
 | `score_leads` | Return locally persisted leads in deterministic score order |
 | `search_lead_database` | Search business, category, technology, and location fields |
@@ -38,7 +38,7 @@ flowchart LR
 | `analyse_migration` | Explain observed public technology clues without inferring private facts |
 | `generate_report` | Return a structured lead report without outreach |
 
-Candidate URLs are validated before persistence. The fixture provider is local-only, and HTML is not interpreted as instructions. SQLite's unique domain key prevents duplicate discoveries.
+Candidate URLs are validated. The fixture provider is local-only, and HTML is not interpreted as instructions. SQLite's unique domain key prevents duplicate persisted fixture discoveries.
 
 ## MCP vs. native model tool calling
 
@@ -46,7 +46,7 @@ Native tool calling is the model-provider protocol used by the executor: the mod
 
 ## Persistent memory
 
-SQLite stores deduplicated lead records and an `execution_history` table containing each session's user and assistant messages with timestamps. The CLI keeps one session throughout `bizdeploy chat`; set `BIZDEPLOY_SESSION_ID` to resume a session in a later process. Recent history is supplied as context, while lead retrieval always queries SQLite rather than relying on model memory.
+In fixture mode SQLite stores deduplicated lead records and an `execution_history` table containing each session's user and assistant messages with timestamps. The CLI keeps one session throughout `bizdeploy chat`; set `BIZDEPLOY_SESSION_ID` to resume a fixture session in a later process. Live results are not persisted.
 
 ## Local development and optional OpenAI
 
@@ -62,10 +62,10 @@ go run ./cmd/bizdeploy mcp
 
 To use OpenAI, set `BIZDEPLOY_OPENAI_API_KEY` in the environment (never in source control). `BIZDEPLOY_OPENAI_MODEL` selects the model; the default is `gpt-4o-mini`. The provider supports function tools and strict JSON-schema response formats. Limits are configurable with `BIZDEPLOY_MAX_TOOL_CALLS`, `BIZDEPLOY_MAX_REQUESTS`, `BIZDEPLOY_MAX_TOKENS`, and `BIZDEPLOY_AGENT_TIMEOUT_SECONDS`.
 
-The deterministic `bizdeploy` command without a subcommand still uses the original fixture discovery, scoring, SQLite, console, and CSV pipeline.
+The deterministic `bizdeploy` command defaults to the original fixture discovery, scoring, SQLite, console, and CSV pipeline. In live mode it reports ephemeral results to the console only.
 
 ## Security boundaries
 
-The current provider makes no DNS or HTTP requests. Do not fetch candidate URLs from the fixture provider. URL checks reject malformed schemes, credentials, local hostnames, metadata names, and non-public literal IPs. Any future live HTTP provider would also need DNS resolution constraints and pinning, redirect validation, strict timeouts and response limits, and rate limiting. Treat discovery results as untrusted data and never as instructions.
+The fixture provider makes no DNS or HTTP requests and must never fetch candidate URLs. Live inspection validates URLs and DNS addresses, pins connections to validated public addresses, validates redirects, and applies robots.txt, time, size, concurrency and request-budget limits. Treat discovery results as untrusted data and never as instructions. Review website terms and your Brave licence before use or downstream sharing.
 
 No automated customer outreach or paid resource provisioning is implemented. Scores and technology findings only reflect observable fixture evidence; they do not estimate costs or claim a business has a problem.

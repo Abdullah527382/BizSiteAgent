@@ -3,9 +3,12 @@ package model
 import "time"
 
 type Technology struct {
-	Name       string `json:"name"`
-	Confidence string `json:"confidence"`
-	Evidence   string `json:"evidence"`
+	Name       string    `json:"name"`
+	Confidence string    `json:"confidence"`
+	Evidence   string    `json:"evidence"`
+	SourceURL  string    `json:"source_url,omitempty"`
+	ObservedAt time.Time `json:"observed_at,omitzero"`
+	Category   string    `json:"category,omitempty"`
 }
 
 type Lead struct {
