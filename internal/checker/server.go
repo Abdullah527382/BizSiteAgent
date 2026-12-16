@@ -63,6 +63,9 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	if strings.TrimSpace(cfg.Token) == "" {
 		return nil, errors.New("checker token is required")
 	}
+	if len(cfg.Token) < 32 {
+		return nil, errors.New("checker token must be at least 32 bytes")
+	}
 	if cfg.Inspector == nil {
 		return nil, errors.New("checker inspector is required")
 	}

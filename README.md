@@ -49,6 +49,28 @@ Default search country is `AU` (Australian English). `BIZDEPLOY_MAX_SEARCH_REQUE
 
 For a live smoke test, first review the applicable permissions and estimated cost, then set `BIZDEPLOY_QUERIES='cafe website'`, `BIZDEPLOY_LOCATIONS=Parramatta`, `BIZDEPLOY_MAX_SEARCH_REQUESTS_PER_RUN=1`, and `BIZDEPLOY_MAX_CANDIDATES_PER_RUN=5` before running the command above. Confirm that only public, robots-permitted sites appear and that the printed evidence matches their pages. Return to offline mode with `BIZDEPLOY_DISCOVERY_PROVIDER=fixture`.
 
+## Website checker REST API
+
+The standalone checker exposes only a website assessment endpoint; it does not start the agent, MCP server, or administrative tools. It reuses the bounded live inspector and does not require Brave or OpenAI credentials. Set a high-entropy server-side authentication token (at least 32 bytes) and start it locally:
+
+```sh
+export BIZDEPLOY_CHECKER_TOKEN="$(openssl rand -hex 32)"
+go run ./cmd/checker
+```
+
+By default the service listens on `127.0.0.1:8081`. Configure the bind address with `BIZDEPLOY_CHECKER_ADDR` if needed; exposing it beyond localhost should only be done behind appropriate network controls. `BIZDEPLOY_MAX_CONCURRENT_REQUESTS` (default 5) bounds parallel inspections, and `BIZDEPLOY_CHECKER_MAX_REQUESTS_PER_MINUTE` (default 60) sets a global authenticated request quota. Each inspection is also time-limited, request bodies are limited to 8 KiB, and the existing inspector validates DNS results and each redirect, enforces standard HTTP(S) ports, respects robots.txt, and reads only bounded page content. The checker performs no script execution, asset fetching, port scanning, or authenticated inspection.
+
+`GET /healthz` is unauthenticated. Assessments require `POST /api/v1/check` with HTTP bearer-token authentication and a JSON body:
+
+```sh
+curl http://127.0.0.1:8081/api/v1/check \
+  -H "$(printf 'Authorization: %s %s' Bearer "$BIZDEPLOY_CHECKER_TOKEN")" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com"}'
+```
+
+A successful response includes a request ID, input and final URL, assessment timestamp, detected technology names/categories/confidence/evidence, and limitations. The API returns no page HTML, cookies, or response headers. A missing detection is not evidence that a technology is absent; public indicators may be incomplete.
+
 ## Use the agent
 
 Without an API key the CLI uses an offline demonstration provider. It supports fixture discovery and SQLite lead retrieval:
@@ -122,6 +144,7 @@ go build ./...
 - `internal/llm`: provider interface, scripted/offline mock, and optional OpenAI SDK provider.
 - `internal/tools`: validated JSON-schema tool registry shared by the agent and MCP server.
 - `internal/mcpserver`: separate MCP stdio transport for the registered tools.
+- `internal/checker`: authenticated, quota-limited website technology checker API.
 
 See [the agent architecture and learning guide](docs/architecture.md) for the execution loop, tool calling, SQLite memory, MCP integration, and security boundaries.
 
