@@ -44,7 +44,7 @@ func Load() (Config, error) {
 		BraveAPIKey:             strings.TrimSpace(os.Getenv("BIZDEPLOY_BRAVE_API_KEY")),
 		SearchCountry:           strings.ToUpper(envOr("BIZDEPLOY_SEARCH_COUNTRY", "AU")),
 		MaxSearchRequestsPerRun: 10,
-		MaxSearchRequestsPerDay: 20,
+		MaxSearchRequestsPerDay: 100, // CHANGE THIS IN PROD
 		MaxCandidatesPerRun:     100,
 		MaxConcurrentRequests:   5,
 		Locations: []string{

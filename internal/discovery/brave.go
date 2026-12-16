@@ -97,7 +97,7 @@ func NewBraveProvider(config BraveConfig) (*BraveProvider, error) {
 	if transport, ok := transport.(*http.Transport); ok {
 		transport = transport.Clone()
 		transport.DisableKeepAlives = true
-		transport.ForceAttemptHTTP2 = false
+		transport.ForceAttemptHTTP2 = true
 		client.Transport = transport
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
